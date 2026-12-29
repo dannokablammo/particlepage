@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chromatic Shockwave Particles</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #050711;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #e8eefc;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    /* Subtle floating hint */
+    #hint {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 10px 20px;
+      border-radius: 999px;
+      background: rgba(12, 17, 34, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      font-size: 13px;
+      letter-spacing: 0.4px;
+      color: rgba(232, 238, 252, 0.85);
+      pointer-events: none;
+      transition: opacity 0.8s ease, transform 0.8s ease;
+    }
+
+    #hint.hidden {
+      opacity: 0;
+      transform: translate(-50%, 10px);
+    }
+
+    /* Minimal glassmorphic control panel */
+    #ui {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      width: 230px;
+      background: rgba(10, 14, 28, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      padding: 12px 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      transition: width 0.25s ease, padding 0.25s ease;
+    }
+
+    #ui.collapsed {
+      width: auto;
+      padding: 8px 12px;
+    }
+
+    #ui-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+    }
+
+    .title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.9);
+    }
+
+    #color-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: hsl(195, 95%, 62%);
+      box-shadow: 0 0 10px hsl(195, 95%, 62%);
+      transition: background 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    #toggle-btn {
+      background: none;
+      border: none;
+      color: rgba(255, 255, 255, 0.65);
+      font-size: 14px;
+      cursor: pointer;
+      line-height: 1;
+      padding: 2px 4px;
+    }
+
+    #ui-body {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    #ui.collapsed #ui-body {
+      display: none;
+    }
+
+    .control {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .control label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: rgba(220, 230, 250, 0.78);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #63d2ff;
+      cursor: pointer;
+      height: 4px;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .action-btn {
+      flex: 1;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e8eefc;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .action-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .action-btn.active {
+      background: rgba(99, 210, 255, 0.22);
+      border-color: rgba(99, 210, 255, 0.55);
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+
+  <div id="ui">
+    <div id="ui-header" title="Toggle Controls">
+      <div class="title-wrap">
+        <span id="color-dot"></span>
+        <span>Field Controls</span>
+      </div>
+      <button id="toggle-btn" aria-label="Collapse panel">−</button>
+    </div>
+
+    <div id="ui-body">
+      <div class="control">
+        <label><span>Particles</span><span id="val-count">2200</span></label>
+        <input id="ctrl-count" type="range" min="600" max="4000" step="200" value="2200" />
+      </div>
+
+      <div class="control">
+        <label><span>Shockwave Force</span><span id="val-force">1.0x</span></label>
+        <input id="ctrl-force" type="range" min="0.4" max="2.2" step="0.1" value="1.0" />
+      </div>
+
+      <div class="control">
+        <label><span>Flow Speed</span><span id="val-flow">1.0x</span></label>
+        <input id="ctrl-flow" type="range" min="0.2" max="2.2" step="0.1" value="1.0" />
+      </div>
+
+      <div class="control">
+        <label><span>Color Blast Radius</span><span id="val-radius">180px</span></label>
+        <input id="ctrl-radius" type="range" min="80" max="380" step="10" value="180" />
+      </div>
+
+      <div class="btn-row">
+        <button id="btn-sound" class="action-btn active">Sound: On</button>
+        <button id="btn-reset" class="action-btn">Reset Colors</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hint">Click or tap anywhere to unleash a shockwave &amp; shift nearby colors</div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("canvas");
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const hint = document.getElementById("hint");
+      const colorDot = document.getElementById("color-dot");
+
+      // Settings
+      const settings = {
+        particleCount: 2200,
+        shockwaveForce: 1.0,
+        flowSpeed: 1.0,
+        colorRadius: 180,
+        soundEnabled: true
+      };
+
+      // Curated vibrant hues so every click looks rich and distinct
+      const palette = [195, 330, 42, 155, 275, 14, 180, 300, 95, 220];
+      let paletteIndex = 0;
+
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+      let screenDiag = Math.hypot(width, height);
+
+      // Typed arrays for fast particle simulation
+      let px, py, prevX, prevY, vx, vy, hue, targetHue, baseSize, energy, speedBias;
+      let count = settings.particleCount;
+
+      // Active shockwaves
+      const shockwaves = [];
+      const MAX_SHOCKWAVES = 14;
+
+      // Pointer wake state
+      const pointer = {
+        x: -9999,
+        y: -9999,
+        vx: 0,
+        vy: 0,
+        active: false
+      };
+
+      let clickCount = 0;
+      let time = 0;
+      let lastFrame = performance.now();
+
+      // --- Web Audio Synthesizer (subtle sub-pulse + chime on click) ---
+      let audioCtx = null;
+
+      function playShockwaveSound(clickX, clickHue) {
+        if (!settings.soundEnabled) return;
+        try {
+          if (!audioCtx) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new AudioContextClass();
+          }
+          if (audioCtx.state === "suspended") {
+            audioCtx.resume();
+          }
+
+          const now = audioCtx.currentTime;
+
+          // Deep resonant sub-bass thump
+          const subOsc = audioCtx.createOscillator();
+          const subGain = audioCtx.createGain();
+          subOsc.type = "sine";
+          subOsc.frequency.setValueAtTime(115, now);
+          subOsc.frequency.exponentialRampToValueAtTime(34, now + 0.35);
+
+          subGain.gain.setValueAtTime(0.001, now);
+          subGain.gain.linearRampToValueAtTime(0.18, now + 0.015);
+          subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+
+          subOsc.connect(subGain);
+          subGain.connect(audioCtx.destination);
+          subOsc.start(now);
+          subOsc.stop(now + 0.48);
+
+          // Pentatonic crystalline chime mapped to horizontal position
+          const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99];
+          const noteIdx = Math.min(scale.length - 1, Math.floor((clickX / Math.max(1, width)) * scale.length));
+          const freq = scale[noteIdx];
+
+          const chimeOsc = audioCtx.createOscillator();
+          const chimeGain = audioCtx.createGain();
+          chimeOsc.type = "triangle";
+          chimeOsc.frequency.setValueAtTime(freq, now);
+          chimeOsc.frequency.exponentialRampToValueAtTime(freq * 1.008, now + 0.5);
+
+          chimeGain.gain.setValueAtTime(0.001, now);
+          chimeGain.gain.linearRampToValueAtTime(0.055, now + 0.02);
+          chimeGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+
+          chimeOsc.connect(chimeGain);
+          chimeGain.connect(audioCtx.destination);
+          chimeOsc.start(now);
+          chimeOsc.stop(now + 0.68);
+        } catch (err) {
+          // Ignore audio restrictions silently
+        }
+      }
+
+      // --- Initialization & Resize ---
+      function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        screenDiag = Math.hypot(width, height);
+
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // Fill initial backdrop
+        ctx.fillStyle = "#050711";
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      function initParticles(newCount) {
+        count = newCount;
+        px = new Float32Array(count);
+        py = new Float32Array(count);
+        prevX = new Float32Array(count);
+        prevY = new Float32Array(count);
+        vx = new Float32Array(count);
+        vy = new Float32Array(count);
+        hue = new Float32Array(count);
+        targetHue = new Float32Array(count);
+        baseSize = new Float32Array(count);
+        energy = new Float32Array(count);
+        speedBias = new Float32Array(count);
+
+        for (let i = 0; i < count; i++) {
+          const x = Math.random() * width;
+          const y = Math.random() * height;
+          px[i] = x;
+          py[i] = y;
+          prevX[i] = x;
+          prevY[i] = y;
+          vx[i] = (Math.random() - 0.5) * 30;
+          vy[i] = (Math.random() - 0.5) * 30;
+
+          // Dreamy initial blue/cyan/indigo gradient across screen
+          const initialHue = (195 + (x / Math.max(1, width)) * 55 + (Math.random() - 0.5) * 20) % 360;
+          hue[i] = initialHue;
+          targetHue[i] = initialHue;
+          baseSize[i] = 1.1 + Math.random() * 1.6;
+          energy[i] = 0;
+          speedBias[i] = 0.72 + Math.random() * 0.65;
+        }
+      }
+
+      function updateColorPreview() {
+        const nextHue = palette[(paletteIndex + 1) % palette.length];
+        colorDot.style.background = `hsl(${nextHue}, 95%, 62%)`;
+        colorDot.style.boxShadow = `0 0 10px hsl(${nextHue}, 95%, 62%)`;
+      }
+
+      // Shortest-path angular interpolation on 0..360 hue wheel
+      function lerpHue(current, target, rate) {
+        const diff = ((target - current + 540) % 360) - 180;
+        return (current + diff * rate + 360) % 360;
+      }
+
+      // --- Shockwave Creation ---
+      function triggerShockwave(x, y) {
+        paletteIndex = (paletteIndex + 1) % palette.length;
+        const waveHue = (palette[paletteIndex] + (Math.random() - 0.5) * 18 + 360) % 360;
+        updateColorPreview();
+
+        // Spawn expanding shockwave that crosses the entire viewport
+        const maxRadius = Math.max(
+          Math.hypot(x, y),
+          Math.hypot(width - x, y),
+          Math.hypot(x, height - y),
+          Math.hypot(width - x, height - y)
+        ) + 100;
+
+        if (shockwaves.length >= MAX_SHOCKWAVES) {
+          shockwaves.shift();
+        }
+
+        shockwaves.push({
+          x,
+          y,
+          radius: 8,
+          speed: Math.max(520, screenDiag * 0.48),
+          maxRadius,
+          width: 78,
+          hue: waveHue,
+          strength: settings.shockwaveForce
+        });
+
+        // Immediately change colors & energize particles near the click
+        const cRadius = settings.colorRadius;
+        const cRadiusSq = cRadius * cRadius;
+        const innerImpulse = 340 * settings.shockwaveForce;
+
+        for (let i = 0; i < count; i++) {
+          const dx = px[i] - x;
+          const dy = py[i] - y;
+          const distSq = dx * dx + dy * dy;
+
+          if (distSq < cRadiusSq) {
+            const dist = Math.sqrt(distSq) || 0.001;
+            const falloff = 1 - dist / cRadius; // 1 at center, 0 at edge
+
+            // Transform nearby particle hue (with slight organic variation)
+            const localHue = (waveHue + (Math.random() - 0.5) * 24 + 360) % 360;
+            targetHue[i] = localHue;
+            hue[i] = lerpHue(hue[i], localHue, 0.55 + falloff * 0.45);
+
+            // Immediate crisp radial kick + glow burst
+            const push = innerImpulse * (0.35 + falloff * 0.85);
+            vx[i] += (dx / dist) * push;
+            vy[i] += (dy / dist) * push;
+            energy[i] = Math.min(1, energy[i] + 0.55 + falloff * 0.45);
+          }
+        }
+
+        playShockwaveSound(x, waveHue);
+
+        clickCount++;
+        if (clickCount >= 2) {
+          hint.classList.add("hidden");
+        }
+      }
+
+      // Smooth organic 2D flow field angle
+      function getFlowAngle(x, y, t) {
+        const nx = x * 0.0024;
+        const ny = y * 0.0024;
+        return (
+          Math.sin(nx * 1.8 + t * 0.45) * 1.45 +
+          Math.cos(ny * 2.1 - t * 0.38) * 1.45 +
+          Math.sin((nx + ny) * 1.4 + t * 0.28) * 0.95
+        );
+      }
+
+      // --- Main Simulation & Render Loop ---
+      function animate(now) {
+        const dt = Math.min((now - lastFrame) / 1000, 0.05);
+        lastFrame = now;
+        time += dt * settings.flowSpeed;
+
+        // 1. Subtle dark fade for smooth luminous trails
+        ctx.globalCompositeOperation = "source-over";
+        ctx.fillStyle = "rgba(5, 7, 17, 0.17)";
+        ctx.fillRect(0, 0, width, height);
+
+        // 2. Advance shockwaves
+        for (let w = shockwaves.length - 1; w >= 0; w--) {
+          const wave = shockwaves[w];
+          wave.radius += wave.speed * dt;
+          if (wave.radius > wave.maxRadius) {
+            shockwaves.splice(w, 1);
+          }
+        }
+
+        // Switch to additive blending for vibrant overlapping light & color
+        ctx.globalCompositeOperation = "lighter";
+
+        // 3. Draw gossamer shockwave rings
+        for (let w = 0; w < shockwaves.length; w++) {
+          const wave = shockwaves[w];
+          const progress = wave.radius / wave.maxRadius;
+          const alpha = Math.pow(1 - progress, 1.8) * 0.38;
+
+          if (alpha > 0.004) {
+            ctx.beginPath();
+            ctx.arc(wave.x, wave.y, wave.radius, 0, Math.PI * 2);
+            ctx.strokeStyle = `hsla(${wave.hue | 0}, 95%, 68%, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 2.5 + (1 - progress) * 4;
+            ctx.stroke();
+
+            // Soft secondary trailing ripple
+            if (wave.radius > 28) {
+              ctx.beginPath();
+              ctx.arc(wave.x, wave.y, wave.radius - 20, 0, Math.PI * 2);
+              ctx.strokeStyle = `hsla(${wave.hue | 0}, 90%, 75%, ${(alpha * 0.35).toFixed(3)})`;
+              ctx.lineWidth = 1.2;
+              ctx.stroke();
+            }
+          }
+        }
+
+        // 4. Update & draw particles
+        const flowForce = 115 * settings.flowSpeed;
+        const damping = Math.pow(0.085, dt); // Smooth velocity decay back to flow
+        const waveCount = shockwaves.length;
+        const colorLerpRate = Math.min(1, dt * 4.5);
+        const energyDecay = dt * 1.45;
+        const pointerRadiusSq = 110 * 110;
+
+        ctx.lineCap = "round";
+
+        for (let i = 0; i < count; i++) {
+          let x = px[i];
+          let y = py[i];
+          prevX[i] = x;
+          prevY[i] = y;
+
+          let cvx = vx[i];
+          let cvy = vy[i];
+
+          // Base organic flow acceleration
+          const angle = getFlowAngle(x, y, time);
+          const fSpeed = flowForce * speedBias[i];
+          cvx += Math.cos(angle) * fSpeed * dt;
+          cvy += Math.sin(angle) * fSpeed * dt;
+
+          // Subtle cursor breeze when moving pointer
+          if (pointer.active) {
+            const pdx = x - pointer.x;
+            const pdy = y - pointer.y;
+            const pDistSq = pdx * pdx + pdy * pdy;
+            if (pDistSq < pointerRadiusSq && pDistSq > 1) {
+              const pDist = Math.sqrt(pDistSq);
+              const pFactor = (1 - pDist / 110) * dt;
+              cvx += (pointer.vx * 0.45 + (pdx / pDist) * 180) * pFactor;
+              cvy += (pointer.vy * 0.45 + (pdy / pDist) * 180) * pFactor;
+              energy[i] = Math.min(1, energy[i] + pFactor * 1.2);
+            }
+          }
+
+          // Propagating shockwave impacts across the entire screen
+          for (let w = 0; w < waveCount; w++) {
+            const wave = shockwaves[w];
+            const dx = x - wave.x;
+            const dy = y - wave.y;
+            const distSq = dx * dx + dy * dy;
+
+            const outer = wave.radius + wave.width;
+            const inner = Math.max(0, wave.radius - wave.width);
+
+            // Fast bounding check before sqrt
+            if (distSq < outer * outer && distSq > inner * inner) {
+              const dist = Math.sqrt(distSq) || 0.001;
+              const delta = Math.abs(dist - wave.radius);
+
+              if (delta < wave.width) {
+                const crest = Math.cos((delta / wave.width) * (Math.PI * 0.5));
+                const progress = wave.radius / wave.maxRadius;
+                const decay = Math.pow(1 - progress, 1.15);
+
+                // Radial shockwave surge + subtle swirl
+                const impulse = 1950 * wave.strength * crest * decay * dt;
+                const nx = dx / dist;
+                const ny = dy / dist;
+
+                cvx += (nx - ny * 0.12) * impulse;
+                cvy += (ny + nx * 0.12) * impulse;
+
+                // Flash particle brightness as wavefront passes over it
+                energy[i] = Math.min(1, energy[i] + crest * decay * 0.95);
+
+                // Subtle chromatic ripple tint on distant particles hit by wave
+                targetHue[i] = lerpHue(targetHue[i], wave.hue, crest * decay * 0.065);
+              }
+            }
+          }
+
+          // Apply smooth drag so particles settle back into the flowing current
+          cvx *= damping;
+          cvy *= damping;
+
+          // Integrate position
+          x += cvx * dt;
+          y += cvy * dt;
+
+          // Seamless screen edge wrapping (break trail cleanly on wrap)
+          let wrapped = false;
+          if (x < 0) { x += width; wrapped = true; }
+          else if (x > width) { x -= width; wrapped = true; }
+
+          if (y < 0) { y += height; wrapped = true; }
+          else if (y > height) { y -= height; wrapped = true; }
+
+          if (wrapped) {
+            prevX[i] = x;
+            prevY[i] = y;
+          }
+
+          px[i] = x;
+          py[i] = y;
+          vx[i] = cvx;
+          vy[i] = cvy;
+
+          // Smooth color & energy recovery
+          hue[i] = lerpHue(hue[i], targetHue[i], colorLerpRate);
+          const e = Math.max(0, energy[i] - energyDecay);
+          energy[i] = e;
+
+          // Render luminous particle streak
+          const h = hue[i] | 0;
+          const lightness = (54 + e * 36) | 0;
+          const alpha = 0.42 + e * 0.56;
+          const lineW = baseSize[i] + e * 2.1;
+
+          ctx.beginPath();
+          ctx.moveTo(prevX[i], prevY[i]);
+          // Ensure slow particles still render as crisp glowing points
+          const dxMove = x - prevX[i];
+          const dyMove = y - prevY[i];
+          if (dxMove * dxMove + dyMove * dyMove < 0.25) {
+            ctx.lineTo(x + 0.5, y + 0.5);
+          } else {
+            ctx.lineTo(x, y);
+          }
+
+          ctx.strokeStyle = `hsla(${h}, 95%, ${lightness}%, ${alpha.toFixed(2)})`;
+          ctx.lineWidth = lineW;
+          ctx.stroke();
+        }
+
+        // Decay pointer velocity
+        pointer.vx *= 0.82;
+        pointer.vy *= 0.82;
+
+        requestAnimationFrame(animate);
+      }
+
+      // --- Event Listeners ---
+      canvas.addEventListener("pointerdown", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        triggerShockwave(e.clientX - rect.left, e.clientY - rect.top);
+      });
+
+      canvas.addEventListener("pointermove", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const nx = e.clientX - rect.left;
+        const ny = e.clientY - rect.top;
+        if (pointer.active) {
+          pointer.vx = (nx - pointer.x) * 18;
+          pointer.vy = (ny - pointer.y) * 18;
+        }
+        pointer.x = nx;
+        pointer.y = ny;
+        pointer.active = true;
+      });
+
+      canvas.addEventListener("pointerleave", () => {
+        pointer.active = false;
+      });
+
+      window.addEventListener("resize", resize);
+
+      // --- UI Controls ---
+      const ui = document.getElementById("ui");
+      const uiHeader = document.getElementById("ui-header");
+      const toggleBtn = document.getElementById("toggle-btn");
+
+      uiHeader.addEventListener("click", () => {
+        ui.classList.toggle("collapsed");
+        toggleBtn.textContent = ui.classList.contains("collapsed") ? "+" : "−";
+      });
+
+      const ctrlCount = document.getElementById("ctrl-count");
+      const valCount = document.getElementById("val-count");
+      ctrlCount.addEventListener("input", (e) => {
+        const val = parseInt(e.target.value, 10);
+        valCount.textContent = val;
+        settings.particleCount = val;
+        initParticles(val);
+      });
+
+      const ctrlForce = document.getElementById("ctrl-force");
+      const valForce = document.getElementById("val-force");
+      ctrlForce.addEventListener("input", (e) => {
+        const val = parseFloat(e.target.value);
+        valForce.textContent = val.toFixed(1) + "x";
+        settings.shockwaveForce = val;
+      });
+
+      const ctrlFlow = document.getElementById("ctrl-flow");
+      const valFlow = document.getElementById("val-flow");
+      ctrlFlow.addEventListener("input", (e) => {
+        const val = parseFloat(e.target.value);
+        valFlow.textContent = val.toFixed(1) + "x";
+        settings.flowSpeed = val;
+      });
+
+      const ctrlRadius = document.getElementById("ctrl-radius");
+      const valRadius = document.getElementById("val-radius");
+      ctrlRadius.addEventListener("input", (e) => {
+        const val = parseInt(e.target.value, 10);
+        valRadius.textContent = val + "px";
+        settings.colorRadius = val;
+      });
+
+      const btnSound = document.getElementById("btn-sound");
+      btnSound.addEventListener("click", () => {
+        settings.soundEnabled = !settings.soundEnabled;
+        btnSound.textContent = settings.soundEnabled ? "Sound: On" : "Sound: Off";
+        btnSound.classList.toggle("active", settings.soundEnabled);
+      });
+
+      const btnReset = document.getElementById("btn-reset");
+      btnReset.addEventListener("click", () => {
+        for (let i = 0; i < count; i++) {
+          const baseHue = (195 + (px[i] / Math.max(1, width)) * 55 + (Math.random() - 0.5) * 20) % 360;
+          targetHue[i] = baseHue;
+        }
+      });
+
+      // Start
+      resize();
+      initParticles(settings.particleCount);
+      updateColorPreview();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
